@@ -2,7 +2,7 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 canvas.width = 800; canvas.height = 500;
 
-// --- SISTEMA DE PARTÍCULAS ---
+// --- SISTEMA DE PARTÍCULAS (DRIFT) ---
 let driftParticles = [];
 function criarParticulaDrift(x, y) {
     driftParticles.push({
@@ -20,11 +20,11 @@ function atualizarParticulasDrift() {
 
 // --- ATIVOS ---
 const carImg = new Image();
-carImg.src = "https://uploads.onecompiler.io/449z576zc/44aadqxkz/pixil-frame-0%20(5).png"; // Carro Vermelho Base
+carImg.src = "https://uploads.onecompiler.io/449z576zc/44aadqxkz/pixil-frame-0%20(5).png";
 const lifeImg = new Image();
 lifeImg.src = "https://uploads.onecompiler.io/449z576zc/44aadqxkz/pixil-frame-0%20(6).png";
 
-// --- ESTADO ---
+// --- ESTADO DO JOGO ---
 let conta = JSON.parse(localStorage.getItem("perfil_jogador"));
 let leaderboard = JSON.parse(localStorage.getItem("parkit_leaderboard")) || [];
 let cones = [], powerup = null, pneus = [], manchasOleo = [];
@@ -34,15 +34,20 @@ const keys = {};
 const car = { x: 400, y: 400, w: 90, h: 45, angle: 0, speed: 0, accel: 0.15, friction: 0.96, turn: 0.05 };
 const spot = { x: 200, y: 200, angle: 0, w: 110, h: 65 };
 
-// --- LOGICA DE CONTA ---
+// --- INTERFACE E CONTA ---
 function atualizarUIConta() {
-    if (!conta) {
+    let dadosSalvos = localStorage.getItem("perfil_jogador");
+    if (!dadosSalvos) {
         let n = prompt("Nome do Piloto:");
-        let id = Math.floor(1000 + Math.random() * 9000);
-        conta = { nome: n || "Piloto", tag: "@" + id, recorde: 0, pontosTotais: 0, cor: '0deg' };
+        let idAleatorio = Math.floor(1000 + Math.random() * 9000);
+        conta = { nome: n || "Piloto", tag: "#" + idAleatorio, recorde: 0, pontosTotais: 0, cor: '0deg' };
         localStorage.setItem("perfil_jogador", JSON.stringify(conta));
+    } else {
+        conta = JSON.parse(dadosSalvos);
     }
-    document.getElementById("boasVindas").innerHTML = `${conta.nome}<br><span style="font-size:14px;color:#666">${conta.tag}</span>`;
+    
+    const boasVindas = document.getElementById("boasVindas");
+    if(boasVindas) boasVindas.innerHTML = `${conta.nome}<br><span style="font-size:14px;color:#f1c40f">${conta.tag}</span>`;
     desenharLeaderboard();
 }
 
@@ -52,13 +57,8 @@ function desenharLeaderboard() {
     list.innerHTML = "";
     leaderboard.sort((a,b) => b.pontos - a.pontos).slice(0,3).forEach((run, i) => {
         let cor = (i === 0) ? "#f1c40f" : "white";
-        list.innerHTML += `<div class="entry"><span>${i+1}. ${run.nome}</span><span>${run.pontos} pts</span></div>`;
+        list.innerHTML += `<div class="entry"><span style="color:${cor}">${i+1}. ${run.nome}</span><span style="color:${cor}">${run.pontos} pts</span></div>`;
     });
-}
-
-function renomearConta() {
-    let n = prompt("Novo nome:");
-    if(n) { conta.nome = n; localStorage.setItem("perfil_jogador", JSON.stringify(conta)); atualizarUIConta(); }
 }
 
 function setCarColor(val) { conta.cor = val; localStorage.setItem("perfil_jogador", JSON.stringify(conta)); }
@@ -87,16 +87,54 @@ function startGame() {
     createCones();
 }
 
+// --- ONDE O JOGO TERMINA (FINALIZAR) ---
+function finalizar() {
+    if (conta) {
+        let indexExistente = leaderboard.findIndex(item => item.tag === conta.tag);
+        if (indexExistente !== -1) {
+            if (score > leaderboard[indexExistente].pontos) {
+                leaderboard[indexExistente].pontos = score;
+                leaderboard[indexExistente].nome = conta.nome;
+            }
+        } else {
+            leaderboard.push({ nome: conta.nome, tag: conta.tag, pontos: score });
+        }
+
+        // Limpeza de duplicados por segurança
+        leaderboard = leaderboard.filter((item, index, self) =>
+            index === self.findIndex((t) => t.tag === item.tag)
+        );
+
+        conta.pontosTotais = (conta.pontosTotais || 0) + score;
+        localStorage.setItem("perfil_jogador", JSON.stringify(conta));
+        localStorage.setItem("parkit_leaderboard", JSON.stringify(leaderboard.sort((a,b)=>b.pontos-a.pontos).slice(0,10)));
+    }
+
+    gameState = "MENU";
+    const menu = document.getElementById("menu");
+    if (menu) {
+        menu.style.display = "flex";
+        document.getElementById("main-menu").style.display = "flex";
+        document.getElementById("shop").style.display = "none";
+    }
+    atualizarUIConta();
+}
+
+function bater() { 
+    lives--; flash = 1; car.speed = -1.5; 
+    if(lives <= 0) { lives = 0; finalizar(); } 
+}
+
+// --- CONTROLES E FÍSICA ---
 window.addEventListener("keydown", e => {
     keys[e.key.toLowerCase()] = true;
     if(e.key.toLowerCase() === 'r' && gameState === "PLAY") { timer -= 2; createCones(); flash = 0.3; }
 });
 window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
 
-// --- LOOP PRINCIPAL ---
 function update() {
     if (gameState !== "PLAY") return;
-    timer -= 0.016; if (timer <= 0) finalizar();
+    timer -= 0.016; if (timer <= 0) { timer = 0; finalizar(); }
     if (flash > 0) flash -= 0.1;
 
     if (keys["w"]) car.speed += car.accel;
@@ -140,11 +178,7 @@ function update() {
     } else { parkingTimer = 0; }
 }
 
-function bater() { lives--; flash = 1; car.speed = -1.5; if(lives <= 0) finalizar(); }
-
-localStorage.removeItem("parkit_leaderboard");
-
-// --- RENDER ---
+// --- RENDERIZAÇÃO ---
 function desenharHUD() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const centerX = canvas.width / 2;
@@ -164,11 +198,13 @@ function desenharHUD() {
 }
 
 function draw() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = "none";
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Cenário
+    
+    // Asfalto
     ctx.fillStyle = "#2c3e50"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Vaga
     ctx.save(); ctx.translate(spot.x, spot.y); ctx.rotate(spot.angle);
     ctx.strokeStyle = "rgba(255, 255, 255, 0.4)"; ctx.setLineDash([10, 5]); ctx.strokeRect(-spot.w/2, -spot.h/2, spot.w, spot.h);
     if (parkingTimer > 0) {
@@ -177,11 +213,11 @@ function draw() {
     }
     ctx.restore();
 
+    // Objetos
     manchasOleo.forEach(m => { ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.beginPath(); ctx.ellipse(m.x, m.y, 25, 15, 0, 0, Math.PI * 2); ctx.fill(); });
     cones.forEach(c => { ctx.fillStyle = "#e74c3c"; ctx.beginPath(); ctx.moveTo(c.x, c.y-15); ctx.lineTo(c.x+12, c.y+12); ctx.lineTo(c.x-12, c.y+12); ctx.fill(); });
     pneus.forEach(p => { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#333"; ctx.stroke(); });
     if(powerup) { ctx.fillStyle = "#f39c12"; ctx.beginPath(); ctx.arc(powerup.x, powerup.y, 12, 0, Math.PI * 2); ctx.fill(); }
-
     driftParticles.forEach(p => { ctx.fillStyle = `rgba(200, 200, 200, ${p.alpha})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); });
 
     // Carro
@@ -196,5 +232,4 @@ function draw() {
 }
 
 function loop() { update(); draw(); requestAnimationFrame(loop); }
-
 carImg.onload = () => { atualizarUIConta(); loop(); };
