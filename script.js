@@ -1,4 +1,3 @@
-localStorage.removeItem("parkit_leaderboard");
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 canvas.width = 800; canvas.height = 500;
@@ -199,5 +198,3 @@ function draw() {
 function loop() { update(); draw(); requestAnimationFrame(loop); }
 
 carImg.onload = () => { atualizarUIConta(); loop(); };
-
-
