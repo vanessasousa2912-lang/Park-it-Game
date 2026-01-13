@@ -142,11 +142,7 @@ function update() {
 
 function bater() { lives--; flash = 1; car.speed = -1.5; if(lives <= 0) finalizar(); }
 
-function finalizar() {
-    leaderboard.push({ nome: conta.nome, tag: conta.tag, pontos: score });
-    localStorage.setItem("parkit_leaderboard", JSON.stringify(leaderboard.sort((a,b)=>b.pontos-a.pontos).slice(0,10)));
-    gameState = "MENU"; document.getElementById("menu").style.display = "flex"; atualizarUIConta();
-}
+localStorage.removeItem("parkit_leaderboard");
 
 // --- RENDER ---
 function desenharHUD() {
@@ -202,3 +198,4 @@ function draw() {
 function loop() { update(); draw(); requestAnimationFrame(loop); }
 
 carImg.onload = () => { atualizarUIConta(); loop(); };
+
